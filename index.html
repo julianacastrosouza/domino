@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DominoX — Jogo Online Multiplayer</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sky: #b8d9f0;
+    --sky-light: #dceef9;
+    --sky-dark: #7ab8e0;
+    --ocean: #2a6fa8;
+    --ocean-deep: #1a4f7a;
+    --cream: #faf8f3;
+    --ivory: #f5f0e8;
+    --charcoal: #1e1e2e;
+    --dot-black: #111118;
+    --gold: #c9a227;
+    --gold-light: #e8c54a;
+    --red-accent: #d64c4c;
+    --green-accent: #3daa6e;
+    --shadow-soft: 0 8px 32px rgba(42,111,168,0.18);
+    --shadow-tile: 0 4px 20px rgba(0,0,0,0.22);
+    --radius: 14px;
+    --transition: 0.25s cubic-bezier(.4,0,.2,1);
+  }
+  [data-dark] {
+    --sky: #0f1923;
+    --sky-light: #182635;
+    --sky-dark: #0a1119;
+    --cream: #1e2a38;
+    --ivory: #263545;
+    --charcoal: #e8eef5;
+    --shadow-soft: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--sky);
+    color: var(--charcoal);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background var(--transition), color var(--transition);
+  }
+  /* BG PATTERN */
+  body::before {
+    content:'';
+    position:fixed; inset:0; z-index:0;
+    background-image: radial-gradient(circle at 20% 30%, rgba(255,255,255,0.25) 0%, transparent 50%),
+      radial-gradient(circle at 80% 70%, rgba(42,111,168,0.15) 0%, transparent 50%),
+      repeating-linear-gradient(45deg, transparent, transparent 40px, rgba(255,255,255,0.04) 40px, rgba(255,255,255,0.04) 80px);
+    pointer-events:none;
+  }
+
+  /* ===== SCREENS ===== */
+  .screen { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; }
+  .screen.hidden { display:none; }
+
+  /* ===== LOBBY ===== */
+  #lobby {
+    background: linear-gradient(160deg, var(--sky-light) 0%, var(--sky) 100%);
+  }
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.8rem,8vw,5.5rem);
+    font-weight: 900;
+    color: var(--ocean-deep);
+    letter-spacing: -2px;
+    line-height: 1;
+    text-align:center;
+    margin-bottom:6px;
+    text-shadow: 0 2px 0 rgba(255,255,255,0.6), 0 4px 16px rgba(42,111,168,0.2);
+    animation: logoIn .8s cubic-bezier(.4,0,.2,1) both;
+  }
+  [data-dark] .logo { color: var(--sky-light); }
+  .logo span { color: var(--gold); }
+  .tagline { font-size:.95rem; color:var(--ocean); opacity:.75; margin-bottom:44px; letter-spacing:.5px; animation: fadeUp .8s .2s both; }
+  [data-dark] .tagline { color: var(--sky-dark); }
+  @keyframes logoIn { from{opacity:0;transform:translateY(-30px) scale(.95)} to{opacity:1;transform:none} }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:none} }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  @keyframes slideIn { from{opacity:0;transform:translateX(-20px)} to{opacity:1;transform:none} }
+  @keyframes pop { 0%{transform:scale(1)} 50%{transform:scale(1.08)} 100%{transform:scale(1)} }
+  @keyframes tilePlay { 0%{transform:translateY(-60px) rotate(-8deg);opacity:0} 60%{transform:translateY(6px) rotate(2deg);opacity:1} 100%{transform:translateY(0) rotate(0);opacity:1} }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  .card {
+    background: rgba(255,255,255,0.72);
+    backdrop-filter: blur(16px);
+    border-radius: var(--radius);
+    padding: 36px 40px;
+    box-shadow: var(--shadow-soft);
+    width: 100%;
+    max-width: 420px;
+    animation: fadeUp .6s .3s both;
+    border: 1px solid rgba(255,255,255,0.6);
+  }
+  [data-dark] .card { background: rgba(30,42,56,0.82); border-color: rgba(255,255,255,0.08); }
+  .card h2 { font-family:'Playfair Display',serif; font-size:1.4rem; color:var(--ocean-deep); margin-bottom:20px; }
+  [data-dark] .card h2 { color: var(--sky-light); }
+  .form-group { margin-bottom:16px; }
+  .form-group label { display:block; font-size:.82rem; font-weight:600; color:var(--ocean); margin-bottom:6px; letter-spacing:.4px; text-transform:uppercase; }
+  [data-dark] .form-group label { color:var(--sky-dark); }
+  .form-group input, .form-group select {
+    width:100%; padding:12px 16px;
+    border: 2px solid rgba(42,111,168,0.2);
+    border-radius:10px;
+    font-size:.95rem;
+    font-family:'DM Sans',sans-serif;
+    background: rgba(255,255,255,0.8);
+    color:var(--charcoal);
+    transition:border-color var(--transition), box-shadow var(--transition);
+    outline:none;
+  }
+  [data-dark] .form-group input, [data-dark] .form-group select {
+    background: rgba(255,255,255,0.06);
+    border-color: rgba(255,255,255,0.12);
+    color: #e8eef5;
+  }
+  .form-group input:focus, .form-group select:focus {
+    border-color: var(--ocean);
+    box-shadow: 0 0 0 4px rgba(42,111,168,0.15);
+  }
+  .btn {
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding: 13px 28px;
+    border-radius: 10px;
+    border: none;
+    font-family:'DM Sans',sans-serif; font-size:.95rem; font-weight:600;
+    cursor:pointer; transition: all var(--transition);
+    letter-spacing:.3px;
+    white-space:nowrap;
+  }
+  .btn-primary { background: var(--ocean); color:#fff; box-shadow:0 4px 16px rgba(42,111,168,0.35); }
+  .btn-primary:hover { background: var(--ocean-deep); transform:translateY(-2px); box-shadow:0 8px 24px rgba(42,111,168,0.45); }
+  .btn-secondary { background: transparent; color:var(--ocean); border:2px solid rgba(42,111,168,0.35); }
+  .btn-secondary:hover { background:rgba(42,111,168,0.08); transform:translateY(-2px); }
+  [data-dark] .btn-secondary { color:var(--sky-light); border-color:rgba(180,210,240,0.25); }
+  .btn-gold { background: linear-gradient(135deg,var(--gold),var(--gold-light)); color:#1a1a00; box-shadow:0 4px 16px rgba(201,162,39,0.4); }
+  .btn-gold:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(201,162,39,0.5); }
+  .btn-sm { padding:8px 18px; font-size:.85rem; }
+  .btn-danger { background: var(--red-accent); color:#fff; }
+  .btn-danger:hover { background:#b83a3a; transform:translateY(-2px); }
+  .btn:disabled { opacity:.45; cursor:not-allowed; transform:none !important; }
+  .btn-full { width:100%; }
+  .divider { display:flex; align-items:center; gap:12px; margin:20px 0; color:rgba(42,111,168,0.4); font-size:.8rem; font-weight:500; }
+  .divider::before,.divider::after { content:''; flex:1; height:1px; background:rgba(42,111,168,0.18); }
+  [data-dark] .divider { color:rgba(180,210,240,0.3); }
+  [data-dark] .divider::before,[data-dark] .divider::after { background:rgba(180,210,240,0.1); }
+  .room-list { max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+  .room-item {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 14px; border-radius:8px;
+    background:rgba(42,111,168,0.07);
+    border:1px solid rgba(42,111,168,0.12);
+    animation: slideIn .3s both;
+    cursor:pointer; transition:background var(--transition);
+  }
+  [data-dark] .room-item { background:rgba(180,210,240,0.06); border-color:rgba(180,210,240,0.1); }
+  .room-item:hover { background:rgba(42,111,168,0.14); }
+  .room-name { font-weight:600; font-size:.9rem; }
+  .room-meta { font-size:.78rem; color:var(--ocean); opacity:.7; }
+  [data-dark] .room-meta { color:var(--sky-dark); }
+  .badge {
+    padding:2px 8px; border-radius:20px; font-size:.72rem; font-weight:700; letter-spacing:.3px;
+  }
+  .badge-green { background:rgba(61,170,110,0.18); color:var(--green-accent); }
+  .badge-orange { background:rgba(230,140,50,0.18); color:#e08c32; }
+  .top-bar {
+    position:fixed; top:0; left:0; right:0; z-index:100;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 20px;
+    background: rgba(255,255,255,0.55);
+    backdrop-filter:blur(12px);
+    border-bottom:1px solid rgba(255,255,255,0.5);
+    box-shadow: 0 2px 12px rgba(42,111,168,0.1);
+  }
+  [data-dark] .top-bar { background:rgba(15,25,35,0.7); border-color:rgba(255,255,255,0.06); }
+  .top-bar .logo-sm { font-family:'Playfair Display',serif; font-size:1.4rem; font-weight:900; color:var(--ocean-deep); letter-spacing:-1px; }
+  [data-dark] .top-bar .logo-sm { color:var(--sky-light); }
+  .top-bar .logo-sm span { color:var(--gold); }
+  .top-bar-actions { display:flex; gap:10px; align-items:center; }
+  .avatar-chip {
+    display:flex; align-items:center; gap:8px;
+    background:rgba(42,111,168,0.1); border-radius:40px;
+    padding:4px 12px 4px 4px; font-size:.85rem; font-weight:600;
+  }
+  [data-dark] .avatar-chip { background:rgba(180,210,240,0.1); }
+  .avatar { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:700; flex-shrink:0; }
+  .avatar-lg { width:48px; height:48px; font-size:1.3rem; }
+  .icon-btn {
+    width:38px; height:38px; border-radius:50%; border:none; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:1.1rem;
+    background:rgba(42,111,168,0.1); transition:all var(--transition);
+  }
+  [data-dark] .icon-btn { background:rgba(180,210,240,0.1); }
+  .icon-btn:hover { background:rgba(42,111,168,0.2); transform:scale(1.1); }
+
+  /* ===== GAME SCREEN ===== */
+  #game { background: var(--sky); flex-direction:column; padding:0; overflow:hidden; }
+  .game-layout {
+    position:fixed; inset:0; display:grid;
+    grid-template-rows: 56px 1fr 200px;
+    grid-template-columns: 1fr 280px;
+    grid-template-areas:
+      "topbar topbar"
+      "board sidebar"
+      "hand sidebar";
+    background: var(--sky);
+    transition: background var(--transition);
+  }
+  @media(max-width:768px) {
+    .game-layout {
+      grid-template-columns: 1fr;
+      grid-template-rows: 56px 1fr 180px 220px;
+      grid-template-areas:
+        "topbar"
+        "board"
+        "hand"
+        "sidebar";
+    }
+  }
+  .game-topbar { grid-area:topbar; display:flex; align-items:center; justify-content:space-between; padding:0 16px; background:rgba(255,255,255,0.55); backdrop-filter:blur(12px); border-bottom:1px solid rgba(255,255,255,0.4); box-shadow:0 2px 10px rgba(42,111,168,0.1); z-index:20; }
+  [data-dark] .game-topbar { background:rgba(15,25,35,0.8); border-color:rgba(255,255,255,0.05); }
+  .players-strip { display:flex; gap:8px; align-items:center; overflow-x:auto; flex:1; padding:0 8px; }
+  .player-chip {
+    display:flex; align-items:center; gap:6px; padding:4px 10px 4px 4px;
+    border-radius:30px; border:2px solid transparent;
+    background:rgba(255,255,255,0.5); font-size:.8rem; font-weight:600;
+    white-space:nowrap; transition: all var(--transition);
+    flex-shrink:0;
+  }
+  [data-dark] .player-chip { background:rgba(255,255,255,0.06); }
+  .player-chip.active { border-color:var(--gold); background:rgba(201,162,39,0.12); animation:activePulse 1.5s infinite; }
+  @keyframes activePulse { 0%,100%{box-shadow:0 0 0 0 rgba(201,162,39,0.4)} 50%{box-shadow:0 0 0 6px rgba(201,162,39,0)} }
+  .tile-count { font-size:.7rem; opacity:.7; }
+
+  /* ===== BOARD ===== */
+  .board-area { grid-area:board; position:relative; overflow:hidden; }
+  .board-canvas {
+    width:100%; height:100%;
+    background: radial-gradient(ellipse at 50% 40%, rgba(255,255,255,0.18) 0%, transparent 65%),
+      linear-gradient(160deg, #5a9ec4 0%, #3a7fa8 40%, #2a6490 100%);
+    position:relative; overflow:hidden;
+    border-bottom: 2px solid rgba(255,255,255,0.2);
+  }
+  [data-dark] .board-canvas { background: radial-gradient(ellipse at 50% 40%, rgba(30,60,90,0.5) 0%, transparent 65%), linear-gradient(160deg, #0d2236 0%, #0a1a28 100%); }
+  .board-canvas::before {
+    content:''; position:absolute; inset:0;
+    background-image: repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(255,255,255,0.06) 39px,rgba(255,255,255,0.06) 40px),
+      repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,255,255,0.06) 39px,rgba(255,255,255,0.06) 40px);
+    pointer-events:none;
+  }
+  .board-tiles { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; overflow:auto; }
+  .chain-container { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:20px; min-width:max-content; }
+  .table-hint {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    text-align:center; color:rgba(255,255,255,0.35); pointer-events:none;
+    font-family:'Playfair Display',serif;
+  }
+  .table-hint h3 { font-size:1.6rem; margin-bottom:8px; }
+  .table-hint p { font-size:.85rem; font-weight:300; }
+  .boneyard-btn {
+    position:absolute; top:12px; right:12px;
+    background:rgba(255,255,255,0.15); backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,0.25); border-radius:10px;
+    padding:8px 14px; color:#fff; font-family:'DM Sans',sans-serif;
+    font-size:.82rem; font-weight:600; cursor:pointer; transition:all var(--transition);
+    display:flex; align-items:center; gap:6px;
+  }
+  .boneyard-btn:hover { background:rgba(255,255,255,0.25); }
+  .boneyard-count {
+    background:var(--gold); color:#000; border-radius:50%;
+    width:20px; height:20px; display:flex; align-items:center; justify-content:center;
+    font-size:.72rem; font-weight:800;
+  }
+  .turn-banner {
+    position:absolute; top:12px; left:50%; transform:translateX(-50%);
+    background:rgba(201,162,39,0.9); backdrop-filter:blur(8px);
+    border-radius:30px; padding:6px 20px; color:#1a1200;
+    font-size:.85rem; font-weight:700; letter-spacing:.3px;
+    animation: fadeIn .3s both;
+    white-space:nowrap;
+  }
+
+  /* ===== DOMINO TILE ===== */
+  .domino {
+    display:inline-flex; flex-direction:column;
+    background: #fff; border-radius:6px;
+    box-shadow: var(--shadow-tile);
+    border:2px solid #d8d0c0;
+    position:relative; overflow:hidden;
+    flex-shrink:0;
+    transition: transform .15s, box-shadow .15s;
+    cursor:default;
+  }
+  .domino:hover { transform:translateY(-3px); box-shadow:0 8px 28px rgba(0,0,0,0.3); }
+  .domino.playable { cursor:pointer; border-color:var(--gold); }
+  .domino.playable::after {
+    content:''; position:absolute; inset:-2px; border-radius:8px;
+    border:2px solid var(--gold); animation:glowPulse 1.2s infinite;
+  }
+  @keyframes glowPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .domino.selected { border-color:var(--ocean); transform:translateY(-8px); box-shadow:0 12px 32px rgba(42,111,168,0.4); }
+  .domino.playing { animation: tilePlay .45s cubic-bezier(.4,0,.2,1) both; }
+  .domino-half {
+    width:44px; height:44px; display:flex; flex-wrap:wrap;
+    align-items:center; justify-content:center; gap:4px;
+    padding:6px;
+  }
+  .domino-divider { height:2px; background:#bbb; width:36px; margin:0 auto; flex-shrink:0; }
+  .domino.h { flex-direction:row; }
+  .domino.h .domino-divider { width:2px; height:36px; margin:auto 0; }
+  .domino.h .domino-half { width:44px; height:44px; }
+  .dot {
+    width:8px; height:8px; border-radius:50%;
+    background:var(--dot-black); flex-shrink:0;
+  }
+  .dot.hidden { visibility:hidden; }
+  .domino-back {
+    background: var(--ocean); border-color:var(--ocean-deep);
+    width:44px; height:92px; border-radius:6px;
+    background-image: repeating-linear-gradient(45deg,rgba(255,255,255,0.08),rgba(255,255,255,0.08) 3px,transparent 3px,transparent 9px);
+  }
+  .domino-back.h { width:92px; height:44px; }
+
+  /* ===== HAND AREA ===== */
+  .hand-area {
+    grid-area:hand; background:rgba(255,255,255,0.45); backdrop-filter:blur(12px);
+    border-top:2px solid rgba(255,255,255,0.5); padding:12px 16px;
+    display:flex; flex-direction:column; gap:8px; z-index:10;
+  }
+  [data-dark] .hand-area { background:rgba(15,25,35,0.7); border-color:rgba(255,255,255,0.08); }
+  .hand-label { font-size:.75rem; font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:var(--ocean); opacity:.7; }
+  [data-dark] .hand-label { color:var(--sky-dark); }
+  .hand-tiles { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; align-items:flex-end; min-height:100px; }
+  .hand-tiles::-webkit-scrollbar { height:4px; }
+  .hand-tiles::-webkit-scrollbar-track { background:rgba(42,111,168,0.05); border-radius:2px; }
+  .hand-tiles::-webkit-scrollbar-thumb { background:rgba(42,111,168,0.2); border-radius:2px; }
+  .action-bar { display:flex; gap:8px; align-items:center; flex-shrink:0; }
+
+  /* ===== SIDEBAR ===== */
+  .sidebar {
+    grid-area:sidebar; background:rgba(255,255,255,0.55); backdrop-filter:blur(16px);
+    border-left:1px solid rgba(255,255,255,0.5); display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+  [data-dark] .sidebar { background:rgba(15,25,35,0.75); border-color:rgba(255,255,255,0.06); }
+  .sidebar-tabs { display:flex; border-bottom:1px solid rgba(42,111,168,0.12); }
+  [data-dark] .sidebar-tabs { border-color:rgba(255,255,255,0.06); }
+  .tab-btn {
+    flex:1; padding:12px 4px; border:none; background:transparent; cursor:pointer;
+    font-family:'DM Sans',sans-serif; font-size:.8rem; font-weight:600; letter-spacing:.3px;
+    color:var(--ocean); opacity:.5; transition:all var(--transition); border-bottom:2px solid transparent;
+    margin-bottom:-1px;
+  }
+  [data-dark] .tab-btn { color:var(--sky-dark); }
+  .tab-btn.active { opacity:1; border-bottom-color:var(--gold); }
+  .tab-content { flex:1; overflow:hidden; display:none; flex-direction:column; }
+  .tab-content.active { display:flex; }
+  .score-list { padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .score-item {
+    display:flex; align-items:center; gap:10px;
+    padding:8px 12px; border-radius:10px;
+    background:rgba(255,255,255,0.5); border:1px solid rgba(42,111,168,0.08);
+  }
+  [data-dark] .score-item { background:rgba(255,255,255,0.05); border-color:rgba(255,255,255,0.06); }
+  .score-item.me { border-color:var(--gold); background:rgba(201,162,39,0.08); }
+  .score-rank { font-size:.75rem; font-weight:800; color:var(--ocean); opacity:.5; width:18px; }
+  .score-name { flex:1; font-size:.85rem; font-weight:600; }
+  .score-pts { font-size:.9rem; font-weight:800; color:var(--ocean); }
+  [data-dark] .score-pts { color:var(--sky-dark); }
+  .chat-area { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .chat-msg { max-width:90%; }
+  .chat-msg.me { align-self:flex-end; }
+  .chat-bubble {
+    padding:7px 12px; border-radius:12px; font-size:.83rem; line-height:1.4;
+    background:rgba(42,111,168,0.1); border-radius:12px 12px 12px 4px;
+  }
+  .chat-msg.me .chat-bubble { background:var(--ocean); color:#fff; border-radius:12px 12px 4px 12px; }
+  .chat-sender { font-size:.7rem; font-weight:700; margin-bottom:3px; opacity:.6; }
+  .chat-input-area { padding:10px 12px; border-top:1px solid rgba(42,111,168,0.12); display:flex; gap:8px; }
+  [data-dark] .chat-input-area { border-color:rgba(255,255,255,0.06); }
+  .chat-input {
+    flex:1; padding:8px 12px; border-radius:8px; border:2px solid rgba(42,111,168,0.2);
+    font-family:'DM Sans',sans-serif; font-size:.85rem; background:rgba(255,255,255,0.7);
+    color:var(--charcoal); outline:none; transition:border-color var(--transition);
+  }
+  [data-dark] .chat-input { background:rgba(255,255,255,0.06); color:#e8eef5; border-color:rgba(255,255,255,0.1); }
+  .chat-input:focus { border-color:var(--ocean); }
+  .chat-send { width:36px; height:36px; border-radius:8px; border:none; background:var(--ocean); color:#fff; cursor:pointer; font-size:1rem; transition:all var(--transition); }
+  .chat-send:hover { background:var(--ocean-deep); transform:scale(1.05); }
+
+  /* SYSTEM MESSAGES */
+  .sys-msg { text-align:center; font-size:.75rem; color:var(--ocean); opacity:.55; font-style:italic; }
+
+  /* ===== MODAL ===== */
+  .modal-overlay {
+    position:fixed; inset:0; z-index:200;
+    background:rgba(0,0,0,0.45); backdrop-filter:blur(4px);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+    animation: fadeIn .2s both;
+  }
+  .modal-overlay.hidden { display:none; }
+  .modal {
+    background:rgba(255,255,255,0.95); border-radius:var(--radius);
+    padding:32px; width:100%; max-width:420px;
+    box-shadow:0 24px 80px rgba(0,0,0,0.25);
+    animation: fadeUp .3s both;
+  }
+  [data-dark] .modal { background:rgba(20,32,46,0.97); }
+  .modal h2 { font-family:'Playfair Display',serif; font-size:1.6rem; color:var(--ocean-deep); margin-bottom:20px; }
+  [data-dark] .modal h2 { color:var(--sky-light); }
+  .modal-actions { display:flex; gap:10px; margin-top:24px; justify-content:flex-end; }
+
+  /* ===== TOAST ===== */
+  #toast-container { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:300; display:flex; flex-direction:column; gap:8px; align-items:center; }
+  .toast {
+    padding:10px 22px; border-radius:30px; font-size:.88rem; font-weight:600;
+    background:rgba(30,30,46,0.92); color:#fff; backdrop-filter:blur(8px);
+    box-shadow:0 8px 24px rgba(0,0,0,0.25); animation: toastIn .3s both;
+  }
+  .toast.success { background:rgba(61,170,110,0.92); }
+  .toast.error { background:rgba(214,76,76,0.92); }
+  @keyframes toastIn { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:none} }
+  @keyframes toastOut { to{opacity:0;transform:translateY(20px)} }
+
+  /* ===== RESULTS ===== */
+  .results-grid { display:grid; gap:10px; margin:16px 0; }
+  .result-row { display:flex; align-items:center; gap:14px; padding:12px 16px; border-radius:10px; background:rgba(42,111,168,0.07); }
+  [data-dark] .result-row { background:rgba(180,210,240,0.06); }
+  .result-row.winner { background:rgba(201,162,39,0.15); border:2px solid var(--gold); }
+  .result-pos { font-family:'Playfair Display',serif; font-size:1.5rem; font-weight:900; color:var(--gold); width:36px; }
+  .result-name { flex:1; font-weight:600; }
+  .result-pts { font-weight:800; color:var(--ocean); }
+  [data-dark] .result-pts { color:var(--sky-dark); }
+
+  /* ===== LOADING ===== */
+  .spinner { width:36px; height:36px; border:3px solid rgba(42,111,168,0.2); border-top-color:var(--ocean); border-radius:50%; animation:spin .7s linear infinite; }
+  .loading-overlay { position:fixed; inset:0; z-index:500; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:var(--sky); }
+  .loading-overlay.hidden { display:none; }
+  .loading-overlay p { font-weight:600; color:var(--ocean); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(42,111,168,0.2); border-radius:3px; }
+
+  /* AVATAR COLORS */
+  .av-0{background:#e84a5f;color:#fff}
+  .av-1{background:#2a9d8f;color:#fff}
+  .av-2{background:#e9c46a;color:#333}
+  .av-3{background:#f4a261;color:#fff}
+  .av-4{background:#264653;color:#fff}
+  .av-5{background:#9b5de5;color:#fff}
+  .av-6{background:#00bbf9;color:#fff}
+  .av-7{background:#f15bb5;color:#fff}
+  .av-8{background:#3daa6e;color:#fff}
+  .av-9{background:#c9a227;color:#fff}
+
+  .notification-dot { width:8px; height:8px; border-radius:50%; background:var(--red-accent); position:absolute; top:2px; right:2px; }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="loading-overlay hidden" id="loadingOverlay">
+  <div class="spinner"></div>
+  <p id="loadingText">Conectando...</p>
+</div>
+
+<!-- ===== LOBBY ===== -->
+<div class="screen" id="lobby">
+  <div style="text-align:center">
+    <div class="logo">Domino<span>X</span></div>
+    <p class="tagline">Jogo clássico • Multiplayer • Até 10 jogadores</p>
+  </div>
+
+  <div class="card" id="loginCard">
+    <h2>Entrar no jogo</h2>
+    <div class="form-group">
+      <label>Seu nome</label>
+      <input type="text" id="playerName" placeholder="Como quer ser chamado?" maxlength="20">
+    </div>
+    <div class="form-group">
+      <label>Avatar</label>
+      <div id="avatarPicker" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"></div>
+    </div>
+    <button class="btn btn-primary btn-full" onclick="enterLobby()" style="margin-top:8px">Entrar →</button>
+  </div>
+
+  <div class="card hidden" id="lobbyCard" style="margin-top:16px;max-height:80vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="avatar av-0" id="myAvatar" style="width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;font-weight:700"></div>
+        <div>
+          <div style="font-weight:700" id="myNameDisplay"></div>
+          <div style="font-size:.75rem;opacity:.6">Pronto para jogar</div>
+        </div>
+      </div>
+      <button class="icon-btn" onclick="toggleDark()" title="Modo escuro">🌙</button>
+    </div>
+
+    <div id="roomListArea">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div style="font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--ocean);opacity:.7">Salas disponíveis</div>
+        <button class="btn btn-sm btn-secondary" onclick="refreshRooms()">↻ Atualizar</button>
+      </div>
+      <div class="room-list" id="roomList">
+        <div style="text-align:center;padding:20px;opacity:.5;font-size:.85rem">Nenhuma sala aberta</div>
+      </div>
+    </div>
+
+    <div class="divider">ou</div>
+
+    <div class="form-group">
+      <label>Criar nova sala</label>
+      <input type="text" id="roomNameInput" placeholder="Nome da sala" maxlength="30">
+    </div>
+    <div class="form-group">
+      <label>Máx. jogadores</label>
+      <select id="maxPlayers">
+        <option value="2">2 jogadores</option>
+        <option value="3">3 jogadores</option>
+        <option value="4" selected>4 jogadores</option>
+        <option value="6">6 jogadores</option>
+        <option value="8">8 jogadores</option>
+        <option value="10">10 jogadores</option>
+      </select>
+    </div>
+    <button class="btn btn-gold btn-full" onclick="createRoom()">✦ Criar Sala</button>
+  </div>
+</div>
+
+<!-- ===== WAITING ROOM ===== -->
+<div class="modal-overlay hidden" id="waitingModal">
+  <div class="modal">
+    <h2>Aguardando jogadores</h2>
+    <div style="text-align:center;margin:16px 0">
+      <div id="waitingRoomName" style="font-size:1.1rem;font-weight:700;margin-bottom:4px"></div>
+      <div id="waitingCount" style="font-size:.9rem;opacity:.6"></div>
+    </div>
+    <div id="waitingPlayers" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:16px 0"></div>
+    <div id="waitingBotOption" style="margin-top:12px;padding:12px;background:rgba(42,111,168,0.08);border-radius:10px;font-size:.85rem">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="addBotsCheck" style="width:16px;height:16px">
+        <span>Completar com bots se a sala não estiver cheia</span>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="leaveRoom()">Sair</button>
+      <button class="btn btn-primary" id="startBtn" onclick="startGame()" disabled>Iniciar Jogo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== GAME ===== -->
+<div class="screen hidden" id="game">
+  <div class="game-layout">
+    <!-- TOP BAR -->
+    <div class="game-topbar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:900;color:var(--ocean-deep)">Domino<span style="color:var(--gold)">X</span></div>
+        <div style="width:1px;height:24px;background:rgba(42,111,168,0.2)"></div>
+        <div class="players-strip" id="playersStrip"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="icon-btn" onclick="toggleDark()" title="Modo escuro">🌙</button>
+        <button class="btn btn-sm btn-danger" onclick="confirmLeave()">Sair</button>
+      </div>
+    </div>
+
+    <!-- BOARD -->
+    <div class="board-area">
+      <div class="board-canvas">
+        <div class="table-hint" id="tableHint">
+          <h3>🁣 Mesa</h3>
+          <p>Aguardando o primeiro domino...</p>
+        </div>
+        <div class="board-tiles">
+          <div class="chain-container" id="chainContainer"></div>
+        </div>
+        <button class="boneyard-btn" onclick="drawFromBoneyard()" id="boneyardBtn">
+          🃏 Comprar <div class="boneyard-count" id="boneyardCount">0</div>
+        </button>
+        <div class="turn-banner hidden" id="turnBanner">Sua vez!</div>
+      </div>
+    </div>
+
+    <!-- HAND -->
+    <div class="hand-area">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div class="hand-label">Suas peças</div>
+        <div id="handCount" style="font-size:.75rem;font-weight:700;color:var(--ocean);opacity:.6"></div>
+      </div>
+      <div class="hand-tiles" id="handTiles"></div>
+      <div class="action-bar">
+        <button class="btn btn-sm btn-secondary" onclick="passMyTurn()" id="passBtn" disabled>Passar vez</button>
+        <div style="flex:1"></div>
+        <div id="myTurnIndicator" style="font-size:.82rem;font-weight:700;color:var(--gold);display:none">● Sua vez!</div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" onclick="switchTab('score')">🏆 Placar</button>
+        <button class="tab-btn" onclick="switchTab('chat')" id="chatTabBtn" style="position:relative">
+          💬 Chat
+          <span class="notification-dot hidden" id="chatNotif"></span>
+        </button>
+      </div>
+      <div class="tab-content active" id="scoreTab">
+        <div class="score-list" id="scoreList"></div>
+      </div>
+      <div class="tab-content" id="chatTab">
+        <div class="chat-area" id="chatArea"></div>
+        <div class="chat-input-area">
+          <input type="text" class="chat-input" id="chatInput" placeholder="Mensagem..." maxlength="120" onkeydown="if(event.key==='Enter')sendChat()">
+          <button class="chat-send" onclick="sendChat()">➤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS MODAL -->
+<div class="modal-overlay hidden" id="resultsModal">
+  <div class="modal">
+    <h2>🎉 Fim do jogo!</h2>
+    <div class="results-grid" id="resultsGrid"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="backToLobby()">Sair</button>
+      <button class="btn btn-gold" onclick="playAgain()">Jogar novamente</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast-container"></div>
+
+<!-- AUDIO -->
+<audio id="sfxPlay" preload="auto">
+  <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNiqOsLazhWJRL5eoqaSFZlU0oLW5sqZoWDuqwb63qGtYPb/JxL2talc/u8e+uqxrV0K7w7yvqmxWRrq/uqqmaVdKub65paNiV06zu6+cm15UV7K3qJGYWlNWr7OmjZlYUFSsrp+JlVhOUqennYiTV01SpaaZhpBXSlGnopV/i1dJT6OflX6KVkhOpJiQf4hVR02hjY15hVVGS5+Jh3aDUkVMnoWCbX1SQ0qcgX1qdVA/SZp9emaySDs=" type="audio/wav">
+</audio>
+<audio id="sfxDraw" preload="auto">
+  <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNiqOsLazhWJRL5eoqaSFZlU0oLW5sqZoWDuqwb63qGtYPb/JxL2talc/u8e+uqxrV0K7w7yvqmxWRrq/uqqmaVdKub65paNiV06zu6+cm15UV7K3qJGYWlNWr7OmjZlYUFSsrp+JlVhOUqernYiTV01SpaaZhpBXSlGnopV/i1dJT6OflX6KVkhOpJiQf4hVR02hjY15hVVGS5+Jh3aDUkVMnoWCbX1SQ0qcgX1qdVA/SZp9emaySDs=" type="audio/wav">
+</audio>
+
+<script>
+// ============================================================
+//  STATE
+// ============================================================
+const AVATARS = ['🦁','🐯','🦊','🐺','🦅','🐙','🦈','🐸','🦋','🦄'];
+const AVATAR_COLORS = 10;
+const BOT_NAMES = ['Bot Alpha','Bot Bravo','Bot Charlie','Bot Delta','Bot Echo','Bot Foxtrot'];
+let darkMode = false;
+let myName = '';
+let myAvatar = {emoji:'🦁', color:0};
+let rooms = [];
+let currentRoom = null;
+let gameState = null;
+let myId = 'player_' + Math.random().toString(36).slice(2,9);
+let selectedTileIdx = null;
+let currentTab = 'score';
+let chatUnread = 0;
+let chatOpen = false;
+let fakePlayers = [];
+
+// ============================================================
+//  DOMINO LOGIC
+// ============================================================
+function generateSet() {
+  const tiles = [];
+  for(let i=0;i<=6;i++) for(let j=i;j<=6;j++) tiles.push([i,j]);
+  return tiles;
+}
+function shuffle(arr) {
+  const a=[...arr]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a;
+}
+function dealGame(playerCount, tilesPerPlayer) {
+  let all = shuffle(generateSet());
+  const hands = [];
+  for(let i=0;i<playerCount;i++) hands.push(all.splice(0,tilesPerPlayer));
+  return { hands, boneyard: all };
+}
+
+// ============================================================
+//  AVATAR PICKER
+// ============================================================
+function buildAvatarPicker() {
+  const container = document.getElementById('avatarPicker');
+  AVATARS.forEach((em, i) => {
+    const btn = document.createElement('button');
+    btn.style.cssText = `width:42px;height:42px;border-radius:50%;border:3px solid transparent;cursor:pointer;font-size:1.3rem;transition:all .2s;background:var(--av${i}-bg,#ddd)`;
+    btn.className = `av-${i}`;
+    btn.textContent = em;
+    btn.title = em;
+    btn.onclick = () => {
+      myAvatar = {emoji: em, color: i};
+      container.querySelectorAll('button').forEach(b=>b.style.borderColor='transparent');
+      btn.style.borderColor = 'var(--gold)';
+      btn.style.transform = 'scale(1.15)';
+    };
+    if(i===0) { btn.style.borderColor='var(--gold)'; btn.style.transform='scale(1.1)'; }
+    container.appendChild(btn);
+  });
+}
+
+// ============================================================
+//  LOBBY
+// ============================================================
+function enterLobby() {
+  const name = document.getElementById('playerName').value.trim();
+  if(!name) { showToast('Digite seu nome!','error'); return; }
+  myName = name;
+  document.getElementById('loginCard').classList.add('hidden');
+  document.getElementById('lobbyCard').classList.remove('hidden');
+  document.getElementById('myNameDisplay').textContent = myName;
+  const av = document.getElementById('myAvatar');
+  av.textContent = myAvatar.emoji;
+  av.className = `avatar av-${myAvatar.color}`;
+  refreshRooms();
+}
+
+function refreshRooms() {
+  // Simula salas existentes
+  if(rooms.length === 0) {
+    rooms = [
+      { id:'room1', name:'Sala dos Campeões', host:'Paulo', maxPlayers:4, players:['Paulo','Ana'], open:true },
+      { id:'room2', name:'Partida Rápida', host:'Carlos', maxPlayers:2, players:['Carlos'], open:true },
+    ];
+  }
+  renderRoomList();
+}
+
+function renderRoomList() {
+  const list = document.getElementById('roomList');
+  if(rooms.length === 0) {
+    list.innerHTML = '<div style="text-align:center;padding:20px;opacity:.5;font-size:.85rem">Nenhuma sala aberta</div>';
+    return;
+  }
+  list.innerHTML = '';
+  rooms.forEach(r => {
+    const full = r.players.length >= r.maxPlayers;
+    const item = document.createElement('div');
+    item.className = 'room-item';
+    item.innerHTML = `
+      <div>
+        <div class="room-name">${r.name}</div>
+        <div class="room-meta">Host: ${r.host} · ${r.players.length}/${r.maxPlayers} jogadores</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="badge ${full?'badge-orange':'badge-green'}">${full?'Cheio':'Aberto'}</span>
+        ${!full ? `<button class="btn btn-sm btn-primary" onclick="joinRoom('${r.id}')">Entrar</button>` : ''}
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+function createRoom() {
+  const name = document.getElementById('roomNameInput').value.trim() || `Sala de ${myName}`;
+  const max = parseInt(document.getElementById('maxPlayers').value);
+  currentRoom = { id:'room_'+Date.now(), name, maxPlayers:max, players:[{id:myId,name:myName,avatar:myAvatar,score:0}], host:myId };
+  showWaitingRoom();
+}
+
+function joinRoom(roomId) {
+  const room = rooms.find(r=>r.id===roomId);
+  if(!room) return;
+  currentRoom = {
+    id: room.id, name: room.name, maxPlayers: room.maxPlayers, host:'other',
+    players: [
+      ...room.players.map((n,i)=>({id:'p'+i,name:n,avatar:{emoji:AVATARS[i],color:i},score:0})),
+      {id:myId,name:myName,avatar:myAvatar,score:0}
+    ]
+  };
+  showWaitingRoom();
+}
+
+function showWaitingRoom() {
+  document.getElementById('waitingRoomName').textContent = currentRoom.name;
+  document.getElementById('waitingModal').classList.remove('hidden');
+  updateWaitingUI();
+}
+
+function updateWaitingUI() {
+  const p = currentRoom.players;
+  const max = currentRoom.maxPlayers;
+  document.getElementById('waitingCount').textContent = `${p.length} / ${max} jogadores`;
+  const container = document.getElementById('waitingPlayers');
+  container.innerHTML = '';
+  p.forEach(pl => {
+    const chip = document.createElement('div');
+    chip.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px';
+    chip.innerHTML = `<div class="avatar av-${pl.avatar.color}" style="width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.4rem">${pl.avatar.emoji}</div><div style="font-size:.75rem;font-weight:600">${pl.name}</div>`;
+    container.appendChild(chip);
+  });
+  // Slots vazios
+  for(let i=p.length;i<max;i++) {
+    const slot = document.createElement('div');
+    slot.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;opacity:.3';
+    slot.innerHTML = `<div style="width:48px;height:48px;border-radius:50%;border:2px dashed var(--ocean);display:flex;align-items:center;justify-content:center;font-size:1.4rem">?</div><div style="font-size:.75rem;font-weight:600">Vazio</div>`;
+    container.appendChild(slot);
+  }
+  const startBtn = document.getElementById('startBtn');
+  startBtn.disabled = p.length < 2;
+  startBtn.textContent = p.length < 2 ? 'Aguardando...' : 'Iniciar Jogo';
+}
+
+function leaveRoom() {
+  currentRoom = null;
+  document.getElementById('waitingModal').classList.add('hidden');
+}
+
+function startGame() {
+  const addBots = document.getElementById('addBotsCheck').checked;
+  if(addBots && currentRoom.players.length < currentRoom.maxPlayers) {
+    const need = currentRoom.maxPlayers - currentRoom.players.length;
+    BOT_NAMES.slice(0, need).forEach((n,i) => {
+      currentRoom.players.push({id:'bot'+i, name:n, avatar:{emoji:AVATARS[(currentRoom.players.length+i)%10], color:(currentRoom.players.length+i)%10}, score:0, isBot:true});
+    });
+  }
+  document.getElementById('waitingModal').classList.add('hidden');
+  initGame();
+}
+
+// ============================================================
+//  GAME INIT
+// ============================================================
+function initGame() {
+  const players = currentRoom.players;
+  const perPlayer = players.length <= 4 ? 7 : 5;
+  const {hands, boneyard} = dealGame(players.length, perPlayer);
+
+  gameState = {
+    players: players.map((p,i) => ({...p, hand: hands[i]})),
+    boneyard,
+    chain: [],
+    leftEnd: null,
+    rightEnd: null,
+    currentTurn: 0,
+    scores: players.map(()=>0),
+    messages: [],
+    finished: false,
+    passCount: 0,
+  };
+
+  document.getElementById('lobby').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+
+  addChatSys('⚡ Partida iniciada! Boa sorte a todos!');
+  renderGame();
+
+  // Auto-bot turn if not my turn
+  setTimeout(()=>checkBotTurn(), 1200);
+}
+
+// ============================================================
+//  RENDER
+// ============================================================
+function renderGame() {
+  if(!gameState) return;
+  const gs = gameState;
+  const myPlayerIdx = gs.players.findIndex(p=>p.id===myId);
+  const isMyTurn = gs.currentTurn === myPlayerIdx;
+
+  // Players strip
+  const strip = document.getElementById('playersStrip');
+  strip.innerHTML = '';
+  gs.players.forEach((p,i) => {
+    const chip = document.createElement('div');
+    chip.className = 'player-chip' + (i===gs.currentTurn?' active':'');
+    chip.innerHTML = `<div class="avatar av-${p.avatar.color}" style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem">${p.avatar.emoji}</div><span>${p.name.split(' ')[0]}</span><span class="tile-count">(${p.hand.length}🁣)</span>`;
+    strip.appendChild(chip);
+  });
+
+  // Turn banner
+  const banner = document.getElementById('turnBanner');
+  banner.classList.toggle('hidden', !isMyTurn);
+
+  // My turn indicator
+  document.getElementById('myTurnIndicator').style.display = isMyTurn ? 'flex' : 'none';
+
+  // Pass button
+  document.getElementById('passBtn').disabled = !isMyTurn;
+
+  // Boneyard count
+  document.getElementById('boneyardCount').textContent = gs.boneyard.length;
+
+  // Chain
+  renderChain();
+
+  // Hand
+  renderHand();
+
+  // Score
+  renderScore();
+}
+
+function renderChain() {
+  const chain = gameState.chain;
+  const container = document.getElementById('chainContainer');
+  const hint = document.getElementById('tableHint');
+  container.innerHTML = '';
+
+  if(chain.length === 0) {
+    hint.style.display = 'flex';
+    hint.style.flexDirection = 'column';
+    hint.style.alignItems = 'center';
+    return;
+  }
+  hint.style.display = 'none';
+
+  chain.forEach((tile, i) => {
+    const el = createTileElement(tile[0], tile[1], false, false, tile[2]==='v');
+    el.classList.add('playing');
+    el.style.animationDelay = '0s';
+    container.appendChild(el);
+    if(i < chain.length-1) {
+      const spacer = document.createElement('div'); spacer.style.width='2px'; container.appendChild(spacer);
+    }
+  });
+
+  // Scroll to end
+  const tiles = document.querySelector('.board-tiles');
+  if(tiles) setTimeout(()=>tiles.scrollLeft=tiles.scrollWidth,100);
+}
+
+function renderHand() {
+  const gs = gameState;
+  const myIdx = gs.players.findIndex(p=>p.id===myId);
+  if(myIdx<0) return;
+  const hand = gs.players[myIdx].hand;
+  const isMyTurn = gs.currentTurn === myIdx;
+  const container = document.getElementById('handTiles');
+  container.innerHTML = '';
+
+  document.getElementById('handCount').textContent = `${hand.length} peças`;
+
+  hand.forEach((tile,i) => {
+    const playable = isMyTurn && canPlay(tile);
+    const el = createTileElement(tile[0], tile[1], playable, i===selectedTileIdx);
+    el.onclick = () => {
+      if(!isMyTurn) return;
+      if(!canPlay(tile)) { showToast('Esta peça não encaixa!','error'); return; }
+      if(selectedTileIdx===i) {
+        playTile(i);
+      } else {
+        selectedTileIdx = i;
+        renderHand();
+        showToast('Clique novamente para jogar','');
+      }
+    };
+    container.appendChild(el);
+  });
+}
+
+function renderScore() {
+  const gs = gameState;
+  const myIdx = gs.players.findIndex(p=>p.id===myId);
+  const list = document.getElementById('scoreList');
+  list.innerHTML = '';
+  const sorted = [...gs.players].map((p,i)=>({...p,idx:i,tiles:p.hand.length})).sort((a,b)=>gs.scores[a.idx]-gs.scores[b.idx]);
+  sorted.forEach((p,rank) => {
+    const item = document.createElement('div');
+    item.className = 'score-item' + (p.idx===myIdx?' me':'');
+    item.innerHTML = `
+      <div class="score-rank">${rank+1}°</div>
+      <div class="avatar av-${p.avatar.color}" style="width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.85rem">${p.avatar.emoji}</div>
+      <div class="score-name">${p.name.split(' ')[0]}</div>
+      <div style="font-size:.75rem;opacity:.5">${p.tiles}🁣</div>
+      <div class="score-pts">${gameState.scores[p.idx]}pts</div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+// ============================================================
+//  TILE ELEMENT
+// ============================================================
+function createTileElement(a, b, playable=false, selected=false, vertical=false) {
+  const el = document.createElement('div');
+  el.className = 'domino' + (playable?' playable':'') + (selected?' selected':'') + (vertical?'':' h');
+  const top = createHalf(a);
+  const div = document.createElement('div');
+  div.className = 'domino-divider';
+  const bot = createHalf(b);
+  el.append(top, div, bot);
+  return el;
+}
+function createHalf(n) {
+  const half = document.createElement('div');
+  half.className = 'domino-half';
+  const patterns = {
+    0: [0,0,0,0,0,0,0,0,0],
+    1: [0,0,0,0,1,0,0,0,0],
+    2: [1,0,0,0,0,0,0,0,1],
+    3: [1,0,0,0,1,0,0,0,1],
+    4: [1,0,1,0,0,0,1,0,1],
+    5: [1,0,1,0,1,0,1,0,1],
+    6: [1,0,1,1,0,1,1,0,1],
+  };
+  const p = patterns[n] || patterns[0];
+  p.forEach(v => {
+    const dot = document.createElement('div');
+    dot.className = v ? 'dot' : 'dot hidden';
+    half.appendChild(dot);
+  });
+  return half;
+}
+
+// ============================================================
+//  GAME LOGIC
+// ============================================================
+function canPlay(tile) {
+  const gs = gameState;
+  if(gs.chain.length === 0) return true;
+  return tile[0]===gs.leftEnd||tile[1]===gs.leftEnd||tile[0]===gs.rightEnd||tile[1]===gs.rightEnd;
+}
+function getPlaySides(tile) {
+  const gs = gameState;
+  const sides = [];
+  if(gs.chain.length===0) return ['any'];
+  if(tile[0]===gs.leftEnd||tile[1]===gs.leftEnd) sides.push('left');
+  if(tile[0]===gs.rightEnd||tile[1]===gs.rightEnd) sides.push('right');
+  return sides;
+}
+
+function playTile(tileIdx) {
+  const gs = gameState;
+  const myIdx = gs.players.findIndex(p=>p.id===myId);
+  if(gs.currentTurn!==myIdx) return;
+  const tile = gs.players[myIdx].hand[tileIdx];
+  doPlayTile(myIdx, tile, tileIdx);
+  selectedTileIdx = null;
+  playSFX('play');
+}
+
+function doPlayTile(playerIdx, tile, tileIdx) {
+  const gs = gameState;
+  const player = gs.players[playerIdx];
+  player.hand.splice(tileIdx,1);
+  gs.passCount = 0;
+
+  let placed = [...tile];
+  if(gs.chain.length === 0) {
+    gs.chain.push([tile[0],tile[1],'h']);
+    gs.leftEnd = tile[0];
+    gs.rightEnd = tile[1];
+  } else {
+    const sides = getPlaySides(tile);
+    if(sides.includes('left')) {
+      let t = [...tile,'h'];
+      if(t[1]===gs.leftEnd) { t=[t[1],t[0],'h']; }
+      gs.chain.unshift(t);
+      gs.leftEnd = t[0];
+    } else {
+      let t = [...tile,'h'];
+      if(t[0]===gs.rightEnd) { /* ok */ } else { t=[t[1],t[0],'h']; }
+      gs.chain.push(t);
+      gs.rightEnd = t[1];
+    }
+  }
+
+  addChatSys(`${player.name} jogou [${tile[0]}|${tile[1]}]`);
+
+  if(player.hand.length === 0) {
+    endGame(playerIdx, 'domino');
+    return;
+  }
+
+  gs.currentTurn = (gs.currentTurn+1) % gs.players.length;
+  renderGame();
+  setTimeout(()=>checkBotTurn(), 600);
+}
+
+function drawFromBoneyard() {
+  const gs = gameState;
+  const myIdx = gs.players.findIndex(p=>p.id===myId);
+  if(gs.currentTurn!==myIdx) { showToast('Não é sua vez!','error'); return; }
+  if(gs.boneyard.length===0) { showToast('Sem peças no estoque!','error'); return; }
+  const tile = gs.boneyard.pop();
+  gs.players[myIdx].hand.push(tile);
+  addChatSys(`${myName} comprou uma peça`);
+  playSFX('draw');
+  selectedTileIdx = null;
+  renderGame();
+}
+
+function passMyTurn() {
+  const gs = gameState;
+  const myIdx = gs.players.findIndex(p=>p.id===myId);
+  if(gs.currentTurn!==myIdx) return;
+  gs.passCount++;
+  addChatSys(`${myName} passou a vez`);
+  if(gs.passCount >= gs.players.length) {
+    endGame(-1, 'blocked');
+    return;
+  }
+  gs.currentTurn = (gs.currentTurn+1) % gs.players.length;
+  renderGame();
+  setTimeout(()=>checkBotTurn(), 600);
+}
+
+function checkBotTurn() {
+  if(!gameState || gameState.finished) return;
+  const gs = gameState;
+  const cur = gs.players[gs.currentTurn];
+  if(!cur || !cur.isBot) return;
+  setTimeout(()=>botPlay(gs.currentTurn), 800 + Math.random()*600);
+}
+
+function botPlay(idx) {
+  if(!gameState) return;
+  const gs = gameState;
+  if(gs.currentTurn!==idx) return;
+  const player = gs.players[idx];
+  const playable = player.hand.map((t,i)=>({t,i})).filter(({t})=>canPlay(t));
+  if(playable.length > 0) {
+    const pick = playable[Math.floor(Math.random()*playable.length)];
+    doPlayTile(idx, pick.t, pick.i);
+    playSFX('play');
+  } else if(gs.boneyard.length > 0) {
+    const tile = gs.boneyard.pop();
+    player.hand.push(tile);
+    addChatSys(`${player.name} comprou uma peça`);
+    gs.currentTurn = (gs.currentTurn+1) % gs.players.length;
+    renderGame();
+    setTimeout(()=>checkBotTurn(), 600);
+  } else {
+    gs.passCount++;
+    addChatSys(`${player.name} passou a vez`);
+    if(gs.passCount >= gs.players.length) { endGame(-1,'blocked'); return; }
+    gs.currentTurn = (gs.currentTurn+1) % gs.players.length;
+    renderGame();
+    setTimeout(()=>checkBotTurn(), 600);
+  }
+}
+
+function endGame(winnerIdx, reason) {
+  if(!gameState) return;
+  gameState.finished = true;
+  // Calcular pontuações (peças na mão = pontos para outros)
+  const gs = gameState;
+  gs.players.forEach((p,i) => {
+    if(i!==winnerIdx) {
+      const pts = p.hand.reduce((s,t)=>s+t[0]+t[1],0);
+      if(winnerIdx>=0) gs.scores[winnerIdx] = (gs.scores[winnerIdx]||0)+pts;
+    }
+  });
+  showResults(winnerIdx, reason);
+}
+
+function showResults(winnerIdx, reason) {
+  const gs = gameState;
+  const grid = document.getElementById('resultsGrid');
+  grid.innerHTML = '';
+  const sorted = gs.players.map((p,i)=>({...p,pts:gs.scores[i],idx:i})).sort((a,b)=>b.pts-a.pts);
+  sorted.forEach((p,rank)=>{
+    const row = document.createElement('div');
+    row.className='result-row'+(rank===0?' winner':'');
+    const pos = rank===0?'🥇':rank===1?'🥈':rank===2?'🥉':`${rank+1}°`;
+    row.innerHTML=`<div class="result-pos">${pos}</div><div class="avatar av-${p.avatar.color}" style="width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem">${p.avatar.emoji}</div><div class="result-name">${p.name}</div><div class="result-pts">${p.pts}pts</div>`;
+    grid.appendChild(row);
+  });
+  const msg = reason==='domino'?`🎯 ${gs.players[winnerIdx]?.name} venceu com dominó!`:`🔒 Jogo bloqueado! Menor pontuação vence.`;
+  grid.insertAdjacentHTML('beforebegin',`<p style="text-align:center;font-size:.9rem;margin-bottom:12px;opacity:.7">${msg}</p>`);
+  document.getElementById('resultsModal').classList.remove('hidden');
+}
+
+function backToLobby() {
+  document.getElementById('resultsModal').classList.add('hidden');
+  document.getElementById('game').classList.add('hidden');
+  document.getElementById('lobby').classList.remove('hidden');
+  gameState = null; currentRoom = null; selectedTileIdx = null;
+}
+
+function playAgain() {
+  document.getElementById('resultsModal').classList.add('hidden');
+  startGame();
+}
+
+function confirmLeave() {
+  if(confirm('Sair da partida?')) { backToLobby(); }
+}
+
+// ============================================================
+//  CHAT
+// ============================================================
+function sendChat() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  const msg = {from:myName, text, me:true, color:myAvatar.color, emoji:myAvatar.emoji};
+  addChatMsg(msg);
+
+  // Simulated bot response occasionally
+  if(Math.random()<0.25 && gameState) {
+    const bots = gameState.players.filter(p=>p.isBot);
+    if(bots.length) {
+      const bot = bots[Math.floor(Math.random()*bots.length)];
+      const replies = ['👍','Boa!','Cuidado...','Vamos ver!','😄','Boa jogada!','🎯'];
+      setTimeout(()=>addChatMsg({from:bot.name,text:replies[Math.floor(Math.random()*replies.length)],me:false,color:bot.avatar.color,emoji:bot.avatar.emoji}),1000+Math.random()*2000);
+    }
+  }
+}
+
+function addChatMsg(msg) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'chat-msg' + (msg.me?' me':'');
+  div.innerHTML = `${msg.me?'':'<div class="chat-sender">'+msg.emoji+' '+msg.from+'</div>'}<div class="chat-bubble">${escHtml(msg.text)}</div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  if(!chatOpen && !msg.me) {
+    chatUnread++;
+    const dot = document.getElementById('chatNotif');
+    dot.classList.remove('hidden');
+  }
+}
+
+function addChatSys(text) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'sys-msg';
+  div.textContent = text;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function escHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ============================================================
+//  TABS
+// ============================================================
+function switchTab(tab) {
+  currentTab = tab;
+  chatOpen = tab==='chat';
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+  const tabBtn = document.querySelector(`.tab-btn[onclick="switchTab('${tab}')"]`);
+  if(tabBtn) tabBtn.classList.add('active');
+  const tabContent = document.getElementById(tab+'Tab');
+  if(tabContent) tabContent.classList.add('active');
+  if(tab==='chat') {
+    chatUnread=0;
+    document.getElementById('chatNotif').classList.add('hidden');
+    const area = document.getElementById('chatArea');
+    if(area) area.scrollTop = area.scrollHeight;
+  }
+}
+
+// ============================================================
+//  DARK MODE
+// ============================================================
+function toggleDark() {
+  darkMode = !darkMode;
+  document.body.toggleAttribute('data-dark', darkMode);
+}
+
+// ============================================================
+//  SFX
+// ============================================================
+function playSFX(type) {
+  try {
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    if(type==='play') {
+      osc.frequency.setValueAtTime(440,ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(660,ctx.currentTime+0.08);
+      gain.gain.setValueAtTime(0.12,ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.2);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime+0.2);
+    } else {
+      osc.frequency.setValueAtTime(330,ctx.currentTime);
+      gain.gain.setValueAtTime(0.08,ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.15);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime+0.15);
+    }
+  } catch(e){}
+}
+
+// ============================================================
+//  TOAST
+// ============================================================
+function showToast(msg, type='') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast' + (type?' '+type:'');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(()=>{ t.style.animation='toastOut .3s forwards'; setTimeout(()=>t.remove(),300); },2200);
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+buildAvatarPicker();
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if(e.key==='Enter' && document.getElementById('chatInput')===document.activeElement) sendChat();
+});
+</script>
+</body>
+</html>
